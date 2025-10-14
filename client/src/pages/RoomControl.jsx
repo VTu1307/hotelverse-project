@@ -1,0 +1,76 @@
+import { Navbar } from "@/components/Navbar";
+import { DeviceControl } from "@/components/DeviceControl";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { MapPin } from "lucide-react";
+import { useRoute } from "wouter";
+import { useState } from "react";
+
+export default function RoomControl() {
+  const [, params] = useRoute("/room-control/:bookingId");
+
+  // TODO: remove mock functionality
+  const [devices, setDevices] = useState([
+    { id: 1, deviceType: "light", status: "on" },
+    { id: 2, deviceType: "ac", status: "on", temperature: 22 },
+    { id: 3, deviceType: "light", status: "off" }
+  ]);
+
+  const booking = {
+    id: params?.bookingId,
+    roomNumber: "205",
+    roomType: "Deluxe Suite"
+  };
+
+  const handleToggle = (deviceId, status) => {
+    setDevices(prev =>
+      prev.map(d => d.id === deviceId ? { ...d, status } : d)
+    );
+    console.log(`Device ${deviceId} toggled to ${status}`);
+  };
+
+  const handleTempChange = (deviceId, temperature) => {
+    setDevices(prev =>
+      prev.map(d => d.id === deviceId ? { ...d, temperature } : d)
+    );
+    console.log(`Device ${deviceId} temperature changed to ${temperature}`);
+  };
+
+  return (
+    <div className="min-h-screen bg-background">
+      <Navbar />
+
+      <div className="max-w-7xl mx-auto px-4 py-8">
+        <div className="mb-8">
+          <h1 className="text-4xl font-serif font-bold mb-4">Room Control</h1>
+          <Card>
+            <CardHeader>
+              <div className="flex items-center justify-between">
+                <CardTitle>Room {booking.roomNumber}</CardTitle>
+                <Badge className="bg-chart-3 text-white">Checked In</Badge>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <div className="flex items-center gap-2 text-muted-foreground">
+                <MapPin className="h-4 w-4" />
+                <span>{booking.roomType}</span>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        <h2 className="text-2xl font-semibold mb-6">Smart Devices</h2>
+        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {devices.map((device) => (
+            <DeviceControl
+              key={device.id}
+              device={device}
+              onToggle={handleToggle}
+              onTempChange={handleTempChange}
+            />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
