@@ -28,14 +28,14 @@ export function Navbar() {
           <div className="hidden md:flex items-center gap-6">
             {navItems.map((item) => (
               <Link key={item.path} href={item.path}>
-                <a
-                  className={`text-sm font-medium transition-colors hover:text-primary ${
+                <span
+                  className={`text-sm font-medium transition-colors hover:text-primary cursor-pointer ${
                     location === item.path ? "text-primary" : "text-foreground"
                   }`}
                   data-testid={`link-${item.label.toLowerCase().replace(" ", "-")}`}
                 >
                   {item.label}
-                </a>
+                </span>
               </Link>
             ))}
             <Link href="/login">
@@ -61,14 +61,14 @@ export function Navbar() {
           <div className="md:hidden py-4 space-y-2">
             {navItems.map((item) => (
               <Link key={item.path} href={item.path}>
-                <a
-                  className={`block px-3 py-2 rounded-md text-base font-medium ${
+                <div
+                  className={`block px-3 py-2 rounded-md text-base font-medium cursor-pointer ${
                     location === item.path ? "bg-primary text-primary-foreground" : "hover-elevate"
                   }`}
                   onClick={() => setMobileMenuOpen(false)}
                 >
                   {item.label}
-                </a>
+                </div>
               </Link>
             ))}
             <Link href="/login">
