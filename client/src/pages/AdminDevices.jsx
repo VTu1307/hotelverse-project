@@ -1,222 +1,331 @@
-import { AdminSidebar } from "@/components/AdminSidebar";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Switch } from "@/components/ui/switch";
-import { Slider } from "@/components/ui/slider";
-import { Lightbulb, Wind, Tv, Blinds, Bot } from "lucide-react";
-import { ThemeToggle } from "@/components/ThemeToggle";
-import { useState } from "react";
+import { useState, useEffect } from 'react';
+import { io } from 'socket.io-client';
+import { Navbar } from '@/components/Navbar';
+import { AdminSidebar } from '@/components/AdminSidebar';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Switch } from '@/components/ui/switch';
+import { Slider } from '@/components/ui/slider';
+import { Label } from '@/components/ui/label';
+import { Badge } from '@/components/ui/badge';
+import { Lightbulb, Thermometer, Snowflake, Tv2, PanelBottomClose, Bot, ShieldAlert, Sun, Moon, Sunset, Leaf } from 'lucide-react';
 
-export default function AdminDevices() {
-  // TODO: remove mock functionality
-  const [rooms, setRooms] = useState([
-    {
-      id: 1,
-      roomNumber: "101",
-      devices: [
-        { id: 1, type: "light", status: "on", brightness: 80 },
-        { id: 2, type: "ac", status: "on", temperature: 22 },
-        { id: 3, type: "tv", status: "on" },
-        { id: 4, type: "curtain", status: "on", position: 60 },
-        { id: 5, type: "vacuum", status: "off" }
-      ]
-    },
-    {
-      id: 2,
-      roomNumber: "205",
-      devices: [
-        { id: 6, type: "light", status: "on", brightness: 100 },
-        { id: 7, type: "ac", status: "on", temperature: 24 },
-        { id: 8, type: "tv", status: "off" },
-        { id: 9, type: "curtain", status: "on", position: 100 },
-        { id: 10, type: "vacuum", status: "off" }
-      ]
-    },
-    {
-      id: 3,
-      roomNumber: "302",
-      devices: [
-        { id: 11, type: "light", status: "off", brightness: 50 },
-        { id: 12, type: "ac", status: "off", temperature: 20 },
-        { id: 13, type: "tv", status: "off" },
-        { id: 14, type: "curtain", status: "off", position: 0 },
-        { id: 15, type: "vacuum", status: "on" }
-      ]
+let socket; // Khởi tạo socket ở ngoài để giữ kết nối
+
+// --- QUICK MODES / PRESETS ---
+const QUICK_MODES = {
+  morning: {
+    icon: <Sun className="h-4 w-4" />,
+    label: "Morning",
+    label_vi: "Buổi sáng",
+    devices: { light: 100, ac: 22, tv: 0, curtain: 100, vacuum: 0 }
+  },
+  evening: {
+    icon: <Sunset className="h-4 w-4" />,
+    label: "Evening",
+    label_vi: "Buổi tối",
+    devices: { light: 60, ac: 24, tv: 0, curtain: 50, vacuum: 0 }
+  },
+  sleep: {
+    icon: <Moon className="h-4 w-4" />,
+    label: "Sleep",
+    label_vi: "Ngủ",
+    devices: { light: 0, ac: 20, tv: 0, curtain: 0, vacuum: 0 }
+  },
+  eco: {
+    icon: <Leaf className="h-4 w-4" />,
+    label: "Eco",
+    label_vi: "Tiết kiệm",
+    devices: { light: 30, ac: 26, tv: 0, curtain: 100, vacuum: 0 }
+  }
+};
+
+// --- Component Quick Modes Buttons ---
+const QuickModesControl = ({ roomNumber, roomDevices, onControl }) => {
+  return (
+    <div className="mb-4 pb-4 border-b border-slate-700">
+      <Label className="text-xs text-slate-400 mb-2 block">AI Recommended Scenes</Label>
+      <div className="grid grid-cols-2 gap-2">
+        {Object.entries(QUICK_MODES).map(([modeKey, mode]) => (
+          <button
+            key={modeKey}
+            onClick={() => {
+              // Apply mode: set all devices in this room to preset values
+              roomDevices.forEach(device => {
+                const presetValue = mode.devices[device.device_type];
+                if (presetValue !== undefined) {
+                  let newStatus = presetValue > 0 ? 1 : 0;
+                  if (device.device_type === 'light' || device.device_type === 'curtain') {
+                    onControl(device, newStatus, presetValue);
+                  } else if (device.device_type === 'ac') {
+                    onControl(device, 1, presetValue); // AC always on in presets
+                  } else if (device.device_type === 'tv' || device.device_type === 'vacuum') {
+                    onControl(device, newStatus, device.value);
+                  }
+                }
+              });
+            }}
+            className="flex items-center justify-center gap-2 px-3 py-2 rounded border border-slate-600 bg-slate-800 hover:bg-slate-700 text-white text-xs transition"
+          >
+            {mode.icon}
+            <span>{mode.label_vi}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+// --- COMPONENT CON ĐỂ HIỂN THỊ TỪNG THIẾT BỊ ---
+// Đây là một hàng (row) cho từng thiết bị
+const DeviceRow = ({ device, onControl, onSliderDrag, onSliderCommit }) => {
+  const deviceId = device.id;
+  
+  const handleToggle = (isChecked) => {
+    let newStatus = isChecked ? 1 : 0;
+    let newValue = device.value;
+    if (device.device_type === 'light') newValue = isChecked ? 100 : 0;
+    if (device.device_type === 'curtain') newValue = isChecked ? 100 : 0;
+    onControl(device, newStatus, newValue);
+  };
+  
+  const handleSliderDrag = ([newValue]) => onSliderDrag(deviceId, newValue);
+  
+  const handleSliderCommit = ([newValue]) => {
+    let newStatus = device.status;
+    if (device.device_type === 'light' || device.device_type === 'curtain') {
+      newStatus = newValue > 0 ? 1 : 0;
     }
-  ]);
-
-  const handleToggleDevice = (roomId, deviceId) => {
-    setRooms(prevRooms =>
-      prevRooms.map(room =>
-        room.id === roomId
-          ? {
-              ...room,
-              devices: room.devices.map(device =>
-                device.id === deviceId
-                  ? { ...device, status: device.status === "on" ? "off" : "on" }
-                  : device
-              )
-            }
-          : room
-      )
-    );
-    console.log("Toggle device:", { roomId, deviceId });
+    onControl(device, newStatus, newValue);
   };
 
-  const handleValueChange = (roomId, deviceId, field, value) => {
-    setRooms(prevRooms =>
-      prevRooms.map(room =>
-        room.id === roomId
-          ? {
-              ...room,
-              devices: room.devices.map(device =>
-                device.id === deviceId
-                  ? { ...device, [field]: value }
-                  : device
-              )
-            }
-          : room
-      )
-    );
-    console.log("Update device value:", { roomId, deviceId, field, value });
-  };
+  const getDeviceUI = () => {
+    const isLightOn = device.device_type === 'light' && device.value > 0;
+    const isCurtainOpen = device.device_type === 'curtain' && device.value > 0;
+    const isAcOn = device.device_type === 'ac' && device.status === 1;
+    const isTvOn = device.device_type === 'tv' && device.status === 1;
+    const isVacuumOn = device.device_type === 'vacuum' && device.status === 1;
 
-  const getDeviceIcon = (type, status) => {
-    const isOn = status === "on";
-    switch(type) {
-      case "light":
-        return <Lightbulb className={`h-5 w-5 ${isOn ? "text-yellow-500" : "text-muted-foreground"}`} />;
-      case "ac":
-        return <Wind className={`h-5 w-5 ${isOn ? "text-blue-500" : "text-muted-foreground"}`} />;
-      case "tv":
-        return <Tv className={`h-5 w-5 ${isOn ? "text-purple-500" : "text-muted-foreground"}`} />;
-      case "curtain":
-        return <Blinds className={`h-5 w-5 ${isOn ? "text-green-500" : "text-muted-foreground"}`} />;
-      case "vacuum":
-        return <Bot className={`h-5 w-5 ${isOn ? "text-orange-500" : "text-muted-foreground"}`} />;
+    switch (device.device_type) {
+      case 'light':
+        return {
+          icon: <Lightbulb className={`h-5 w-5 ${isLightOn ? "text-yellow-400" : "text-muted-foreground"}`} />,
+          title: "Đèn",
+          controls: (
+            <div className="w-full max-w-[150px] space-y-1">
+              <Label className="text-xs text-muted-foreground">Độ sáng ({device.value}%)</Label>
+              <Slider id={`light-slider-${deviceId}`} min={0} max={100} step={10} value={[device.value]} onValueChange={handleSliderDrag} onValueCommit={handleSliderCommit} />
+            </div>
+          )
+        };
+      case 'ac':
+        return {
+          icon: <Snowflake className={`h-5 w-5 ${isAcOn ? "text-blue-400" : "text-muted-foreground"}`} />,
+          title: "Điều hòa",
+          controls: (
+            <div className="w-full max-w-[150px] space-y-1">
+              <Label className="text-xs text-muted-foreground">Nhiệt độ ({device.value}°C)</Label>
+              <Slider id={`ac-slider-${deviceId}`} min={16} max={30} step={1} value={[device.value]} disabled={!isAcOn} onValueChange={handleSliderDrag} onValueCommit={handleSliderCommit} />
+            </div>
+          )
+        };
+      case 'tv':
+        return {
+          icon: <Tv2 className={`h-5 w-5 ${isTvOn ? "text-primary" : "text-muted-foreground"}`} />,
+          title: "Tivi",
+          controls: <Switch id={`tv-${deviceId}`} checked={isTvOn} onCheckedChange={handleToggle} />
+        };
+      case 'curtain':
+        return {
+          icon: <PanelBottomClose className={`h-5 w-5 ${isCurtainOpen ? "text-primary" : "text-muted-foreground"}`} />,
+          title: "Rèm cửa",
+          controls: (
+            <div className="w-full max-w-[150px] space-y-1">
+              <Label className="text-xs text-muted-foreground">Vị trí ({device.value}%)</Label>
+              <Slider id={`curtain-slider-${deviceId}`} min={0} max={100} step={10} value={[device.value]} onValueChange={handleSliderDrag} onValueCommit={handleSliderCommit} />
+            </div>
+          )
+        };
+      case 'vacuum':
+        return {
+          icon: <Bot className={`h-5 w-5 ${isVacuumOn ? "text-primary" : "text-muted-foreground"}`} />,
+          title: "Robot Hút Bụi",
+          controls: <Switch id={`vacuum-${deviceId}`} checked={isVacuumOn} onCheckedChange={handleToggle} />
+        };
       default:
-        return <Wind className={`h-5 w-5 text-muted-foreground`} />;
+        return { icon: null, title: 'Unknown', controls: null };
     }
   };
 
-  const getDeviceName = (type) => {
-    switch(type) {
-      case "light": return "Đèn";
-      case "ac": return "Điều Hòa";
-      case "tv": return "Tivi";
-      case "curtain": return "Rèm Cửa";
-      case "vacuum": return "Robot Hút Bụi";
-      default: return type;
-    }
+  const { icon, title, controls } = getDeviceUI();
+  const isOn = (device.device_type === 'light' || device.device_type === 'curtain') ? device.value > 0 : device.status === 1;
+
+  return (
+    <div className="flex items-center justify-between py-4">
+      <div className="flex items-center gap-3">
+        {icon}
+        <Label className={`text-base font-medium ${isOn ? "text-foreground" : "text-muted-foreground"}`}>{title}</Label>
+      </div>
+      <div className="flex items-center gap-4">
+        {/* Chỉ hiển thị Switch cho các thiết bị CÓ thanh trượt (Điều hòa) */}
+        {(device.device_type === 'ac' || device.device_type === 'tv' || device.device_type === 'vacuum') && (
+          <Switch
+            id={`toggle-${deviceId}`}
+            checked={isOn}
+            onCheckedChange={handleToggle}
+          />
+        )}
+        {controls}
+      </div>
+    </div>
+  );
+};
+
+
+// --- COMPONENT CHÍNH CỦA TRANG ---
+export default function AdminDevices() {
+  const [devices, setDevices] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  // Gửi tín hiệu điều khiển lên server
+  const handleControl = (device, newStatus, newValue) => {
+    socket.emit('controlDevice', {
+      roomId: device.room_id,
+      deviceId: device.id,
+      newStatus,
+      newValue,
+    });
   };
+
+  // Cập nhật giao diện khi admin kéo slider
+  const handleSliderDrag = (deviceId, newValue) => {
+    setDevices((currentDevices) =>
+      currentDevices.map((device) =>
+        device.id === deviceId ? { ...device, value: newValue } : device
+      )
+    );
+  };
+  
+  // Gửi tín hiệu khi admin thả slider
+  const handleSliderCommit = (device, newValue) => {
+    let newStatus = device.status;
+    if (device.device_type === 'light' || device.device_type === 'curtain') {
+      newStatus = newValue > 0 ? 1 : 0;
+    }
+    handleControl(device, newStatus, newValue);
+  };
+
+  // Kết nối Socket.IO và lắng nghe
+  useEffect(() => {
+    const token = localStorage.getItem("token");
+    if (!token) {
+      setError("Vui lòng đăng nhập.");
+      setLoading(false);
+      return;
+    }
+
+    socket = io('http://127.0.0.1:8080', { auth: { token } });
+
+    socket.on('connect_error', (err) => {
+      setError(`Không thể kết nối: ${err.message}`);
+      setLoading(false);
+    });
+
+    socket.emit('joinAdminChannel');
+    socket.on('fullDeviceStatus', (allDevices) => {
+      setDevices(allDevices);
+      setLoading(false);
+    });
+
+    socket.on('deviceStatusUpdated', (updatedDevice) => {
+      setDevices((currentDevices) =>
+        currentDevices.map((device) =>
+          device.id === updatedDevice.deviceId
+            ? { ...device, status: updatedDevice.newStatus, value: updatedDevice.newValue !== undefined ? updatedDevice.newValue : device.value }
+            : device
+        )
+      );
+    });
+    socket.on('authError', (authError) => {
+      setError(authError.message);
+      setLoading(false);
+    });
+
+    return () => { if(socket) socket.disconnect(); };
+  }, []);
+
+  // Nhóm các thiết bị lại theo room_number
+  const groupedRooms = devices.reduce((acc, device) => {
+    const roomNum = device.room_number || 'Unknown';
+    if (!acc[roomNum]) {
+      acc[roomNum] = [];
+    }
+    acc[roomNum].push(device);
+    return acc;
+  }, {});
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen bg-background">
+        <AdminSidebar />
+        <div className="flex-1 p-8 text-center">Đang tải Trung tâm Điều khiển...</div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="flex min-h-screen bg-background">
+        <AdminSidebar />
+        <main className="flex-1 p-8 text-center">
+          <ShieldAlert className="mx-auto h-16 w-16 text-destructive mb-4" />
+          <h1 className="text-2xl font-bold text-destructive">Truy cập bị từ chối</h1>
+          <p className="text-muted-foreground">{error}</p>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-screen bg-background">
       <AdminSidebar />
-
       <div className="flex-1 overflow-auto">
-        <header className="border-b bg-background sticky top-0 z-10">
-          <div className="flex items-center justify-between p-6">
-            <h1 className="text-3xl font-serif font-bold">Trung Tâm Điều Khiển Thiết Bị</h1>
-            <ThemeToggle />
-          </div>
-        </header>
-
+        <Navbar />
         <main className="p-6">
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {rooms.map((room) => (
-              <Card key={room.id} data-testid={`admin-device-room-${room.id}`}>
-                <CardHeader className="pb-3">
-                  <CardTitle>Phòng {room.roomNumber}</CardTitle>
+          <h1 className="text-3xl font-bold mb-6">Trung tâm Điều khiển Thiết bị</h1>
+          
+          {/* --- BỐ CỤC MỚI --- */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
+            {Object.keys(groupedRooms).sort().map(roomNumber => (
+              <Card key={roomNumber} className="flex flex-col">
+                <CardHeader>
+                  <CardTitle>Phòng {roomNumber}</CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-3">
-                  {room.devices.map((device) => (
-                    <div
-                      key={device.id}
-                      className="p-3 rounded-lg border space-y-2"
-                      data-testid={`device-control-${device.id}`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                          {getDeviceIcon(device.type, device.status)}
-                          <span className="font-medium">{getDeviceName(device.type)}</span>
-                        </div>
-                        <div className="flex items-center gap-3">
-                          <Badge
-                            className={device.status === "on" ? "bg-chart-3 text-white" : ""}
-                          >
-                            {device.status === "on" ? "Bật" : "Tắt"}
-                          </Badge>
-                          <Switch
-                            checked={device.status === "on"}
-                            onCheckedChange={() => handleToggleDevice(room.id, device.id)}
-                            data-testid={`switch-admin-${device.id}`}
-                          />
-                        </div>
-                      </div>
-                      
-                      {/* AC Temperature Control */}
-                      {device.type === "ac" && (
-                        <div className="space-y-1 pt-1">
-                          <div className="flex justify-between text-sm">
-                            <span className="text-muted-foreground">Nhiệt độ</span>
-                            <span className="font-medium">{device.temperature}°C</span>
-                          </div>
-                          <Slider
-                            value={[device.temperature]}
-                            onValueChange={(val) => handleValueChange(room.id, device.id, 'temperature', val[0])}
-                            min={16}
-                            max={30}
-                            step={1}
-                            disabled={device.status === "off"}
-                            data-testid={`slider-temp-admin-${device.id}`}
-                          />
-                        </div>
-                      )}
-
-                      {/* Light Brightness Control */}
-                      {device.type === "light" && (
-                        <div className="space-y-1 pt-1">
-                          <div className="flex justify-between text-sm">
-                            <span className="text-muted-foreground">Độ sáng</span>
-                            <span className="font-medium">{device.brightness}%</span>
-                          </div>
-                          <Slider
-                            value={[device.brightness]}
-                            onValueChange={(val) => handleValueChange(room.id, device.id, 'brightness', val[0])}
-                            min={0}
-                            max={100}
-                            step={10}
-                            disabled={device.status === "off"}
-                            data-testid={`slider-brightness-admin-${device.id}`}
-                          />
-                        </div>
-                      )}
-
-                      {/* Curtain Position Control */}
-                      {device.type === "curtain" && (
-                        <div className="space-y-1 pt-1">
-                          <div className="flex justify-between text-sm">
-                            <span className="text-muted-foreground">Vị trí</span>
-                            <span className="font-medium">{device.position}% {device.position === 100 ? "(Mở)" : device.position === 0 ? "(Đóng)" : ""}</span>
-                          </div>
-                          <Slider
-                            value={[device.position]}
-                            onValueChange={(val) => handleValueChange(room.id, device.id, 'position', val[0])}
-                            min={0}
-                            max={100}
-                            step={10}
-                            disabled={device.status === "off"}
-                            data-testid={`slider-curtain-admin-${device.id}`}
-                          />
-                        </div>
-                      )}
-                    </div>
-                  ))}
+                <CardContent className="flex-1 flex flex-col">
+                  {/* Quick Modes Section */}
+                  <QuickModesControl
+                    roomNumber={roomNumber}
+                    roomDevices={groupedRooms[roomNumber]}
+                    onControl={(dev, newStatus, newValue) => handleControl(dev, newStatus, newValue)}
+                  />
+                  
+                  {/* Device Controls */}
+                  <div className="divide-y divide-border">
+                    {groupedRooms[roomNumber].map(device => (
+                      <DeviceRow
+                        key={device.id}
+                        device={device}
+                        onControl={(dev, newStatus, newValue) => handleControl(dev, newStatus, newValue)}
+                        onSliderDrag={handleSliderDrag}
+                        onSliderCommit={(dev, newValue) => handleSliderCommit(dev, newValue)}
+                      />
+                    ))}
+                  </div>
                 </CardContent>
               </Card>
             ))}
           </div>
+          
         </main>
       </div>
     </div>

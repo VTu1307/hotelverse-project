@@ -1,23 +1,38 @@
 {
-  "include": ["client/src/**/*", "shared/**/*", "server/**/*"],
-  "exclude": ["node_modules", "build", "dist", "**/*.test.ts"],
   "compilerOptions": {
-    "incremental": true,
-    "tsBuildInfoFile": "./node_modules/typescript/tsbuildinfo",
-    "noEmit": true,
+    /* --- Cấu hình Cơ bản --- */
+    "target": "ESNext",
     "module": "ESNext",
-    "strict": true,
-    "lib": ["esnext", "dom", "dom.iterable"],
-    "jsx": "preserve",
-    "esModuleInterop": true,
-    "skipLibCheck": true,
-    "allowImportingTsExtensions": true,
     "moduleResolution": "bundler",
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+
+    /* --- Cấu hình Hybrid (Quan trọng cho việc chuyển đổi) --- */
+    "allowJs": true,          // Cho phép import file .js/.jsx
+    "checkJs": false,         // Không báo lỗi cú pháp trong file JS
+    "strict": false,          // Tắt chế độ nghiêm ngặt
+    "noImplicitAny": false,   // Cho phép biến không có type (any)
+
+    /* --- Cấu hình React & Vite --- */
+    "jsx": "react-jsx",       // Hỗ trợ JSX React 17+
+    "noEmit": true,           // Không tạo file output (để Vite lo)
+    "isolatedModules": true,  // Bắt buộc đối với Vite
+    "resolveJsonModule": true,// Cho phép import file .json
+    "allowSyntheticDefaultImports": true,
+
+    /* --- Đường dẫn ảo (Alias) --- */
     "baseUrl": ".",
-    "types": ["node", "vite/client"],
     "paths": {
-      "@/*": ["./client/src/*"],
-      "@shared/*": ["./shared/*"]
+      "@/*": ["client/src/*"],
+      "@shared/*": ["shared/*"]
     }
-  }
+  },
+  "include": [
+    "client/src/**/*", 
+    "shared/**/*", 
+    "server/**/*",
+    "vite.config.js" // Thêm file config để không bị lỗi dòng đầu
+  ],
+  "exclude": ["node_modules", "dist", "build", "**/*.test.ts"]
 }

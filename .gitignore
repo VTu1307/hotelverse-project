@@ -1,6 +1,24 @@
-node_modules
-dist
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Server public (generated files)
+server/public/
+
+# Environment variables
+.env
+.env.*
+
+# OS
 .DS_Store
-server/public
-vite.config.ts.*
+Thumbs.db
+
+# Logs & archives
+*.log
 *.tar.gz
+
+# IDE
+.vscode/
+.idea/

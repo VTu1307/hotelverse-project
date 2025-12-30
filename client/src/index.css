@@ -351,3 +351,14 @@
     inset: -1px;
   }
 }
+/* CSS cho Hero Section Slideshow */
+@keyframes fade-in-out {
+  0%, 100% { opacity: 0; }
+  10%, 90% { opacity: 1; }
+}
+
+.hero-slide {
+  animation: fade-in-out 10s infinite;
+  background-size: cover;
+  background-position: center;
+}
